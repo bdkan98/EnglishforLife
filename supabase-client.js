@@ -1,6 +1,6 @@
 const KANDD_SUPABASE_URL='https://hfqallzmxsmkiqmolzui.supabase.co';
 const KANDD_SUPABASE_KEY='sb_publishable_O7ZvBkAu8JH939O0ylNOkA_Y7aYEnQr';
-const kanddDb=window.supabase.createClient(KANDD_SUPABASE_URL,KANDD_SUPABASE_KEY);
+const kanddDb=window.kanddDb || (window.kanddDb=window.supabase.createClient(KANDD_SUPABASE_URL,KANDD_SUPABASE_KEY));
 async function kanddUser(){const {data}=await kanddDb.auth.getUser();return data.user||null}
 async function kanddProfile(){const u=await kanddUser();if(!u)return null;const {data}=await kanddDb.from('profiles').select('*').eq('user_id',u.id).maybeSingle();return data}
 async function kanddSignOut(){await kanddDb.auth.signOut();location.href='index.html'}

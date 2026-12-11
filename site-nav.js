@@ -77,7 +77,7 @@ window.addEventListener('resize',applyState);
 // Keep saved menu state on mobile as well as desktop.
 applyState();
 
-logout.addEventListener('click',async()=>{try{localStorage.removeItem('kandd-last-activity-v1');}catch(e){}try{if(window.kanddDb)await window.kanddDb.auth.signOut();else if(window.supabase){const client=window.supabase.createClient('https://hfqallzmxsmkiqmolzui.supabase.co','sb_publishable_O7ZvBkAu8JH939O0ylNOkA_Y7aYEnQr');await client.auth.signOut();}location.href=url('index.html')}catch(e){alert('Could not sign out. Please try again.')}});
+logout.addEventListener('click',async()=>{try{localStorage.removeItem('kandd-last-activity-v1');}catch(e){}try{if(window.kanddDb)await window.kanddDb.auth.signOut();else if(window.supabase){const client=(window.kanddDb || (window.kanddDb=window.supabase.createClient('https://hfqallzmxsmkiqmolzui.supabase.co','sb_publishable_O7ZvBkAu8JH939O0ylNOkA_Y7aYEnQr')));await client.auth.signOut();}location.href=url('index.html')}catch(e){alert('Could not sign out. Please try again.')}});
 // Five-minute INACTIVITY sign-out; warning at four minutes with a live countdown.
 // Navigation, including the Kandd logo, never signs a user out.
 const idleLimit=5*60*1000, warningAt=4*60*1000;
@@ -97,7 +97,7 @@ function recordActivity(force=false){
  hideWarning();
 }
 async function doIdleSignOut(){if(signingOut)return;signingOut=true;hideWarning();
- try{const db=window.kanddDb||(window.supabase&&window.supabase.createClient('https://hfqallzmxsmkiqmolzui.supabase.co','sb_publishable_O7ZvBkAu8JH939O0ylNOkA_Y7aYEnQr'));if(db)await db.auth.signOut();
+ try{const db=window.kanddDb||(window.supabase&&(window.kanddDb || (window.kanddDb=window.supabase.createClient('https://hfqallzmxsmkiqmolzui.supabase.co','sb_publishable_O7ZvBkAu8JH939O0ylNOkA_Y7aYEnQr'))));if(db)await db.auth.signOut();
   try{sessionStorage.setItem('kandd-idle-signed-out','1');}catch(e){}
   location.replace(url('account.html'));
  }catch(e){signingOut=false;alert('Your session has expired. Please use Sign Out to end your session.');}}
@@ -151,7 +151,7 @@ async function ensureAuthSdk(){
 async function updateAccount(){try{
  await ensureAuthSdk();
  let db=window.kanddDb;
- if(!db && window.supabase)db=window.supabase.createClient('https://hfqallzmxsmkiqmolzui.supabase.co','sb_publishable_O7ZvBkAu8JH939O0ylNOkA_Y7aYEnQr');
+ if(!db && window.supabase)db=(window.kanddDb || (window.kanddDb=window.supabase.createClient('https://hfqallzmxsmkiqmolzui.supabase.co','sb_publishable_O7ZvBkAu8JH939O0ylNOkA_Y7aYEnQr')));
  if(!db){setProfile(null);return;}
  const {data:{user},error}=await db.auth.getUser();if(error||!user){setProfile(null);return;}
  let firstName='';try{const {data:p}=await db.from('profiles').select('first_name').eq('user_id',user.id).maybeSingle();firstName=p?.first_name||'';}catch(e){}
