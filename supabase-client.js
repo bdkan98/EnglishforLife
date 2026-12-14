@@ -6,4 +6,81 @@ async function kanddProfile(){const u=await kanddUser();if(!u)return null;const 
 async function kanddSignOut(){await kanddDb.auth.signOut();location.href='index.html'}
 async function kanddSaveProgress(itemType,itemKey,completed=false,score=null,metadata={}){const u=await kanddUser();if(!u)return false;const row={user_id:u.id,item_type:itemType,item_key:itemKey,completed,score,metadata,updated_at:new Date().toISOString()};const {error}=await kanddDb.from('progress').upsert(row,{onConflict:'user_id,item_type,item_key'});if(error){console.error(error);return false}return true}
 async function kanddLoadProgress(){const u=await kanddUser();if(!u)return [];const {data,error}=await kanddDb.from('progress').select('*').eq('user_id',u.id);if(error){console.error(error);return []}return data||[]}
-async function kanddImportLocalProgress(){const u=await kanddUser();if(!u)return {ok:false,count:0};let rows=[];for(let n=1;n<=12;n++){let score=localStorage.getItem('lesson'+n+'Score');let complete=localStorage.getItem('lesson'+n+'Complete')==='yes';if(score!==null||complete)rows.push({user_id:u.id,item_type:'lesson',item_key:String(n),completed:complete,score:score===null?null:Number(score),metadata:{source:'browser-import'},updated_at:new Date().toISOString()})}for(const [key,item] of [['review14Complete','checkpoint-1'],['review58Complete','checkpoint-2'],['finalAssessmentComplete','final-assessment']]){if(localStorage.getItem(key)==='yes')rows.push({user_id:u.id,item_type:item.includes('checkpoint')?'checkpoint':'assessment',item_key:item,completed:true,score:item==='final-assessment'?Number(localStorage.getItem('finalAssessmentScore')||0):null,metadata:{source:'browser-import'},updated_at:new Date().toISOString()})}if(!rows.length)return {ok:true,count:0};const {error}=await kanddDb.from('progress').upsert(rows,{onConflict:'user_id,item_type,item_key'});return {ok:!error,count:error?0:rows.length,error}}
+// Legacy records have no verified account owner. Never import them automatically.
+async function kanddImportLocalProgress(){return {ok:false,count:0,reason:'legacy-import-disabled'}}
+
+// B3 foundation: explicit account ownership; no implicit legacy fallback.
+window.kanddProgressStore = (() => {
+ const prefix='kandd-progress-v2:';
+ const validKey=/^(lesson(?:[1-9]|1[0-2])(?:Score|Complete|Parts)|review14Complete|review58Complete|review58Knowledge|finalAssessment(?:Complete|Score|Rubric|Date)|certificate(?:Student|Teacher)Name|kandd-lesson[56]-.+)$/;
+ async function open(){
+  const user=await kanddUser();
+  if(!user)throw new Error('Sign in required for account progress');
+  const owner=user.id;
+  const keyFor=key=>{if(!validKey.test(key))throw new Error('Unsupported progress key');return prefix+owner+':'+key};
+  let active=true;
+  const {data:{subscription}}=kanddDb.auth.onAuthStateChange((event,session)=>{
+   if(!session || session.user.id!==owner)active=false;
+  });
+  const assertActive=()=>{if(!active)throw new Error('Account changed; reopen progress storage')};
+  try{
+   const current=await kanddUser();
+   if(!current || current.id!==owner)throw new Error('Account changed');
+   assertActive();
+  }catch(error){subscription.unsubscribe();throw error}
+  return Object.freeze({
+   owner,
+   get(key){assertActive();return localStorage.getItem(keyFor(key))},
+   set(key,value){assertActive();localStorage.setItem(keyFor(key),String(value))},
+   remove(key){assertActive();localStorage.removeItem(keyFor(key))},
+   close(){active=false;subscription.unsubscribe()}
+  });
+ }
+ return Object.freeze({open});
+})();
+
+// B3B: opt-in lesson API. Legacy callers are unchanged until B3C.
+window.kanddLessonProgress = (() => {
+ const pendingPrefix='kandd-lesson-pending-v1:';
+ const validateLesson=n=>{if(!Number.isInteger(n)||n<1||n>12)throw new Error('Invalid lesson');return String(n)};
+ const validateScore=s=>{if(!Number.isInteger(s)||s<0||s>5)throw new Error('Invalid quiz score');return s};
+ const merge=(a,b)=>({score:Math.max(a?.score??-1,b?.score??-1),completed:Boolean(a?.completed||b?.completed)});
+ async function open(){
+  const store=await window.kanddProgressStore.open();
+  const owner=store.owner;
+  let closed=false, queue=Promise.resolve();
+  const assertOwner=async()=>{if(closed)throw new Error('Progress session closed');store.get('lesson1Score');const u=await kanddUser();if(u?.id!==owner)throw new Error('Account changed');store.get('lesson1Score')};
+  const key=n=>pendingPrefix+owner+':'+n;
+  const readPending=n=>{const raw=localStorage.getItem(key(n));if(!raw)return null;const s=JSON.parse(raw);validateScore(s.score);return {score:s.score,completed:s.score>=4||s.completed===true}};
+  const query=n=>kanddDb.from('progress').select('score,completed,updated_at').eq('user_id',owner).eq('item_type','lesson').eq('item_key',n);
+  async function readCloud(n){await assertOwner();const {data,error}=await query(n).maybeSingle();if(error)throw error;await assertOwner();return data}
+  async function flush(n){
+   await assertOwner();const pending=readPending(n);if(!pending)return {synced:true,progress:await readCloud(n)};
+   for(let attempt=0;attempt<5;attempt++){
+    const old=await readCloud(n), next=merge(old,pending);
+    if(old&&old.score===next.score&&old.completed===next.completed){await assertOwner();if(JSON.stringify(readPending(n))===JSON.stringify(pending))localStorage.removeItem(key(n));return {synced:true,progress:next}}
+    const row={user_id:owner,item_type:'lesson',item_key:n,score:next.score,completed:next.completed,metadata:{source:'lesson-quiz'},updated_at:new Date().toISOString()};
+    await assertOwner();
+    let response;
+    if(old){
+     // Compare both score and completion, not just timestamp, to avoid lost updates.
+     let q=kanddDb.from('progress').update({score:row.score,completed:row.completed,updated_at:row.updated_at}).eq('user_id',owner).eq('item_type','lesson').eq('item_key',n).eq('completed',old.completed);
+     q=old.score===null?q.is('score',null):q.eq('score',old.score);
+     response=await q.select('score,completed');
+    }else response=await kanddDb.from('progress').insert(row).select('score,completed');
+    if(response.error){if(!old&&response.error.code==='23505')continue;throw response.error}
+    await assertOwner();
+    if(response.data?.length){if(JSON.stringify(readPending(n))===JSON.stringify(pending))localStorage.removeItem(key(n));return {synced:true,progress:next}}
+   }
+   throw new Error('Concurrent progress changes; retry synchronization');
+  }
+  function serialize(fn){const result=queue.then(fn);queue=result.catch(()=>{});return result}
+  return Object.freeze({owner,
+   load(n){return serialize(async()=>{n=validateLesson(n);const cloud=await readCloud(n),pending=readPending(n);return {progress:cloud||pending?merge(cloud,pending):null,pending:Boolean(pending)}})},
+   save(n,score){return serialize(async()=>{n=validateLesson(n);validateScore(score);await assertOwner();const pending=merge(readPending(n),{score,completed:score>=4});localStorage.setItem(key(n),JSON.stringify(pending));try{return await flush(n)}catch(error){return {synced:false,progress:pending,error:error.message||String(error)}}})},
+   retry(n){return serialize(async()=>{n=validateLesson(n);try{return await flush(n)}catch(error){return {synced:false,error:error.message||String(error)}}})},
+   close(){closed=true;store.close()}
+  });
+ }
+ return Object.freeze({open});
+})();
