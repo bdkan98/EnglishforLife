@@ -87,7 +87,7 @@ restoreCloudProgress();update();</script><script>
 // Clickable vocabulary is separate from lesson completion and cloud progress.
 document.querySelectorAll('.kandd-vocab-word').forEach(button=>{
   button.addEventListener('click',()=>{
-    if(typeof window.kanddOpenPronunciation==='function')window.kanddOpenPronunciation(button.dataset.word);
+    speakText(button.dataset.word, button, 'normal');
   });
 });
 </script><script>
