@@ -60,61 +60,29 @@
 <section class="panel" id="check"><article><h2>✅ Quick Check</h2><div id="quiz"></div><button class="btn" onclick="grade()">Check My Answers</button><div class="result" id="result"></div></article></section>
 <section class="kandd-practice-promo" aria-label="Optional extra practice"><h2>Ready for Extra Practice?</h2><p>Reinforce Lesson 12 with five optional questions. Your regular lesson quiz and completion status will not change.</p><a class="btn" href="lesson12-practice.html">Start Lesson 12 Extra Practice →</a></section></main><footer>Kandd Learning · Practical Learning. Real Conversations.</footer><script src="../supabase-client.js"></script><script src="../common.js"></script><script>
 const quiz=[["If you didn't hear:", ["Could you repeat that, please?", "Talk again.", "No hear."], "Could you repeat that, please?"], ["To confirm:", ["Let me make sure I understand.", "I understand maybe.", "You say thing."], "Let me make sure I understand."], ["Good conversation skill:", ["Ask a follow-up question.", "Only answer yes/no.", "Stop when you make an error."], "Ask a follow-up question."], ["If a word is unfamiliar:", ["Ask what it means.", "End the conversation.", "Pretend you understand."], "Ask what it means."], ["Level 1 goal:", ["Communicate in practical everyday situations.", "Speak with perfect grammar every time.", "Never ask for help."], "Communicate in practical everyday situations."]];
-let parts=JSON.parse(localStorage.getItem('lesson12Parts')||'{}');
-function update(){let x=['learn','practice','speak','check'].filter(k=>parts[k]).length,p=Math.round(x/4*100);bar.style.width=p+'%';pct.textContent=p+'% complete'}
-function done(x,y){parts[x]=true;localStorage.setItem('lesson12Parts',JSON.stringify(parts));update();showTab(y)}
+let parts={}, store=null, handler=null, ready=false, busy=false, generation=0;
+const result=document.getElementById('result');
+const notice=document.createElement('p');notice.setAttribute('role','status');notice.style.marginTop='12px';document.querySelector('.hero').appendChild(notice);
+const retryButton=document.createElement('button');retryButton.type='button';retryButton.className='btn';retryButton.textContent='Retry cloud save';retryButton.hidden=true;result.after(retryButton);
+function update(){const p=Math.round(['learn','practice','speak','check'].filter(k=>parts[k]).length/4*100);document.getElementById('bar').style.width=p+'%';document.getElementById('pct').textContent=p+'% complete'}
+function persistParts(){if(store)store.set('lesson12Parts',JSON.stringify(parts))}
+function done(x,y){if(!ready)return;try{parts[x]=true;persistParts();update();showTab(y)}catch(e){notice.textContent='Unable to save section progress. Reload and try again.'}}
+function applyProgress(p){if(p?.completed){parts={...parts,learn:true,practice:true,speak:true,check:true};persistParts()}update()}
+function setBusy(v){busy=v;document.querySelector('button[onclick="grade()"]').disabled=v||!ready;retryButton.disabled=v}
+function reset(){generation++;ready=false;handler?.close();store?.close();handler=null;store=null;parts={};retryButton.hidden=true;result.textContent='';document.querySelectorAll('#quiz input').forEach(x=>x.checked=false);update();setBusy(false)}
 document.getElementById('quiz').innerHTML=quiz.map((x,i)=>`<div class="question"><b>${i+1}. ${x[0]}</b>${shuffleChoices(x[1]).map(o=>`<label><input type="radio" name="q${i}" value="${o}"> ${o}</label>`).join('')}</div>`).join('');
-function grade(){let s=0;quiz.forEach((x,i)=>{let a=document.querySelector(`input[name=q${i}]:checked`);if(a&&a.value===x[2])s++});localStorage.setItem('lesson12Score',String(s));if(s>=4){parts.check=true;localStorage.setItem('lesson12Parts',JSON.stringify(parts));localStorage.setItem('lesson12Complete','yes');result.className='result success';result.innerHTML=`🎉 ${s}/5 — Lesson complete! <a href="../level1.html"><u>Dashboard</u></a>`;update()}else{result.className='result retry';result.textContent=s+'/5 — Review and try again.'}}
-update();</script><script>
-/* Kandd Learning cloud progress — Lesson 12. Original lesson activities remain unchanged. */
-(function(){
-  const lessonNumber=12;
-  const originalGrade=grade;
-  let cloudBusy=false;
-  const status=document.createElement('div');
-  status.id='kandd-cloud-status';
-  status.setAttribute('role','status');
-  status.setAttribute('aria-live','polite');
-  status.style.cssText='margin-top:12px;font-weight:600;line-height:1.5';
-  document.getElementById('result').insertAdjacentElement('afterend',status);
-  function message(text,good){status.textContent=text;status.style.color=good?'#176b44':'#a04421';}
-  async function loadCloud(){
-    try{
-      const user=await kanddUser();
-      if(!user){message('Sign in to save your progress across devices. Progress on this device remains local.',false);return;}
-      const rows=await kanddLoadProgress();
-      const saved=rows.find(r=>r.item_type==='lesson'&&String(r.item_key)===String(lessonNumber));
-      if(saved&&saved.completed){
-        parts.check=true;
-        localStorage.setItem('lesson'+lessonNumber+'Parts',JSON.stringify(parts));
-        localStorage.setItem('lesson'+lessonNumber+'Complete','yes');
-        if(saved.score!==null&&saved.score!==undefined)localStorage.setItem('lesson'+lessonNumber+'Score',String(saved.score));
-        update();
-        message('✓ Lesson completion loaded from your Kandd Learning account.',true);
-      } else {message('Signed in — your next passing quiz will be saved to your account.',true);}
-    }catch(err){console.error('Cloud load error',err);message('Unable to check cloud progress. Please refresh and try again.',false);}
-  }
-  grade=async function(){
-    if(cloudBusy)return;
-    cloudBusy=true;
-    try{
-      originalGrade();
-      const score=Number(localStorage.getItem('lesson'+lessonNumber+'Score'));
-      if(!Number.isFinite(score))return;
-      message('Saving your quiz result to Kandd Learning…',true);
-      const user=await kanddUser();
-      if(!user){message('Quiz scored on this device only. Sign in to save across devices.',false);return;}
-      const existing=(await kanddLoadProgress()).find(r=>r.item_type==='lesson'&&String(r.item_key)===String(lessonNumber));
-      const completed=score>=4||Boolean(existing&&existing.completed);
-      const bestScore=existing&&existing.score!==null?Math.max(score,Number(existing.score)):score;
-      const ok=await kanddSaveProgress('lesson',String(lessonNumber),completed,bestScore,{source:'lesson-quiz'});
-      message(ok?'✓ Saved to your Kandd Learning account. ':'Cloud save failed. Your result is on this device only. Please check your connection and try again.',ok);
-    }catch(err){console.error('Cloud save error',err);message('Cloud save failed. Please try submitting the quiz again.',false);}
-    finally{cloudBusy=false;}
-  };
-  loadCloud();
-})();
-</script><script>document.querySelectorAll('.kandd-vocab-word').forEach(button=>{button.addEventListener('click',()=>{if(typeof window.kanddOpenPronunciation==='function')window.kanddOpenPronunciation(button.dataset.word,button.dataset.translation);});});</script><script src="../pronunciation-helper.js"></script><script>
+async function grade(){if(!ready||busy)return;const token=generation;let s=0;quiz.forEach((x,i)=>{const a=document.querySelector(`input[name="q${i}"]:checked`);if(a&&a.value===x[2])s++});
+ setBusy(true);result.className='result';result.textContent=`${s}/5 — Checking cloud save…`;
+ try{if(!handler){applyProgress(s>=4?{completed:true}:null);result.textContent=`${s}/5 — Preview only. Sign in to save progress.`;return}
+ const saved=await handler.save(12,s);if(token!==generation)return;applyProgress(saved.progress);retryButton.hidden=saved.synced;result.className='result '+(saved.synced&&saved.progress?.completed?'success':'retry');result.textContent=saved.synced?`${s}/5 this attempt — Best score: ${saved.progress.score}/5. ${saved.progress.completed?'Lesson complete!':'Review and try again.'} Saved to your account.`:`${s}/5 — Cloud save not confirmed. Retry synchronization.`;
+ }catch(e){if(token===generation){result.className='result retry';result.textContent='Unable to confirm save. Please retry or reload.';retryButton.hidden=false}}finally{if(token===generation)setBusy(false)}}
+retryButton.onclick=async()=>{if(!handler||busy)return;const token=generation;setBusy(true);try{const saved=await handler.retry(12);if(token!==generation)return;applyProgress(saved.progress);retryButton.hidden=saved.synced;result.textContent=saved.synced?'Progress synchronized.':'Cloud save not confirmed. Try again.'}catch(e){if(token===generation)result.textContent='Unable to synchronize. Try again.'}finally{if(token===generation)setBusy(false)}};
+async function restoreCloudProgress(){const token=generation;notice.textContent='Loading your learning progress…';setBusy(true);let a=null,b=null;try{const user=await kanddUser();if(token!==generation)return;if(!user){ready=true;notice.textContent='Preview mode — sign in to save progress.';return}a=await window.kanddProgressStore.open();b=await window.kanddLessonProgress.open();if(token!==generation||a.owner!==user.id||b.owner!==user.id){a.close();b.close();return}store=a;handler=b;parts=JSON.parse(store.get('lesson12Parts')||'{}');update();ready=true;const loaded=await handler.load(12);if(token!==generation)return;applyProgress(loaded.progress);retryButton.hidden=!loaded.pending;notice.textContent=loaded.pending?'Unsynced progress found. Use Retry cloud save in Quick Check.':loaded.progress?`Account progress loaded — best score: ${loaded.progress.score}/5.`:'No saved quiz progress yet.';
+ }catch(e){if(token===generation){notice.textContent='Unable to load account progress. Reload to try again.';if(!handler){a?.close();b?.close();ready=false}}}finally{if(token===generation)setBusy(false)}}
+let authOwner; kanddDb.auth.onAuthStateChange((event,session)=>{const next=session?.user?.id||null;if(authOwner===undefined){authOwner=next;return}if(next!==authOwner){authOwner=next;reset();notice.textContent='Account changed. Reloading lesson…';setTimeout(()=>location.reload(),0)}});
+window.addEventListener('pagehide',reset);window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+window.addEventListener('online',()=>{if(!retryButton.hidden&&!busy)retryButton.click()});
+restoreCloudProgress();update();</script><script>document.querySelectorAll('.kandd-vocab-word').forEach(button=>{button.addEventListener('click',()=>{speakText(button.dataset.word, button, 'normal');});});</script><script src="../pronunciation-helper.js"></script><script>
 (function(){
 'use strict';
 const root=document.getElementById('kandd-speaking-practice');
