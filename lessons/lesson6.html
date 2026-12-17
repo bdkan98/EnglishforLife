@@ -97,79 +97,43 @@ const quiz=[
  {q:"How do you ask where the bread is?",es:"¿Cómo preguntas dónde está el pan?",options:["Where can I find the bread?","Where I can find the bread?","Where is find the bread?"],answer:"Where can I find the bread?",why:"In a question, 'can' comes before 'I'. / En una pregunta, 'can' va antes de 'I'."},
  {q:"Which question asks about the number of apples?",es:"¿Qué pregunta pide la cantidad de manzanas?",options:["How much are the apples?","How many apples do you want?","How much apple do you want?"],answer:"How many apples do you want?",why:"Use 'how many' with countable items like apples. / Usa 'how many' con cosas que se pueden contar, como las manzanas."}
 ];
-let parts=JSON.parse(localStorage.getItem('lesson6Parts')||'{}');
-function update(){let x=['learn','practice','speak','check'].filter(k=>parts[k]).length,p=Math.round(x/4*100);bar.style.width=p+'%';pct.textContent=p+'% complete'}
-function done(x,y){parts[x]=true;localStorage.setItem('lesson6Parts',JSON.stringify(parts));update();showTab(y)}
+let parts={}, store=null, handler=null, ready=false, busy=false, generation=0;
+const result=document.getElementById('result');
+const notice=document.createElement('p');notice.setAttribute('role','status');notice.style.marginTop='12px';document.querySelector('.hero').appendChild(notice);
+const retryButton=document.createElement('button');retryButton.type='button';retryButton.className='btn';retryButton.textContent='Retry cloud save';retryButton.hidden=true;result.after(retryButton);
+function update(){const p=Math.round(['learn','practice','speak','check'].filter(k=>parts[k]).length/4*100);document.getElementById('bar').style.width=p+'%';document.getElementById('pct').textContent=p+'% complete'}
+function persistParts(){if(store)store.set('lesson6Parts',JSON.stringify(parts))}
+function done(x,y){if(!ready)return;try{parts[x]=true;persistParts();update();showTab(y)}catch(e){notice.textContent='Unable to save section progress. Reload and try again.'}}
+function applyProgress(p){if(p?.completed){parts={...parts,learn:true,practice:true,speak:true,check:true};persistParts()}update()}
+function setBusy(v){busy=v;document.querySelector('button[onclick="grade()"]').disabled=v||!ready;retryButton.disabled=v}
+function reset(){generation++;ready=false;handler?.close();store?.close();handler=null;store=null;parts={};retryButton.hidden=true;result.textContent='';document.querySelectorAll('#quiz input').forEach(x=>x.checked=false);document.querySelectorAll('#quiz [aria-live]').forEach(x=>x.textContent='');update();setBusy(false)}
 const quizEl=document.getElementById('quiz');
 quizEl.innerHTML=quiz.map((x,i)=>`<div class="question"><b>${i+1}. ${x.q}</b><p lang="es">${x.es}</p>${shuffleChoices(x.options).map(o=>`<label><input type="radio" name="q${i}" value="${o.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}"> ${o}</label>`).join('')}<div class="k6-answer-feedback" id="k6-feedback-${i}" aria-live="polite"></div></div>`).join('');
-function grade(){
+async function grade(){if(!ready||busy)return;const token=generation;
  const selected=quiz.map((x,i)=>document.querySelector(`input[name=q${i}]:checked`));
  if(selected.some(a=>!a)){
   result.className='result retry';result.textContent='Please answer all five questions before checking. / Responde las cinco preguntas antes de revisar.';
   return false;
  }
- let score=0;
+ let s=0;
  quiz.forEach((x,i)=>{
-  const correct=selected[i].value===x.answer;if(correct)score++;
+  const correct=selected[i].value===x.answer;if(correct)s++;
   const feedback=document.getElementById(`k6-feedback-${i}`);
   feedback.textContent=(correct?'✓ Correct / Correcto. ':'✗ Correct answer / Respuesta correcta: '+x.answer+'. ')+x.why;
   feedback.className='k6-answer-feedback '+(correct?'k6-correct':'k6-incorrect');
  });
- localStorage.setItem('lesson6Score',String(score));
- if(score>=4){parts.check=true;localStorage.setItem('lesson6Parts',JSON.stringify(parts));localStorage.setItem('lesson6Complete','yes');result.className='result success';result.innerHTML=`🎉 ${score}/5 — Lesson complete! / ¡Lección completada! <a href="../level1.html"><u>Dashboard / Panel</u></a>`;update()}
- else{result.className='result retry';result.textContent=score+'/5 — Review the explanations and try again. / Revisa las explicaciones e inténtalo de nuevo.'}
- return true;
-}
-update();</script><script>
-/* Kandd Learning cloud progress — Lesson 6. Original lesson activities remain unchanged. */
-(function(){
-  const lessonNumber=6;
-  const originalGrade=grade;
-  let cloudBusy=false;
-  const status=document.createElement('div');
-  status.id='kandd-cloud-status';
-  status.setAttribute('role','status');
-  status.setAttribute('aria-live','polite');
-  status.style.cssText='margin-top:12px;font-weight:600;line-height:1.5';
-  document.getElementById('result').insertAdjacentElement('afterend',status);
-  function message(text,good){status.textContent=text;status.style.color=good?'#176b44':'#a04421';}
-  async function loadCloud(){
-    try{
-      const user=await kanddUser();
-      if(!user){message('Sign in to save your progress across devices. Progress on this device remains local.',false);return;}
-      const rows=await kanddLoadProgress();
-      const saved=rows.find(r=>r.item_type==='lesson'&&String(r.item_key)===String(lessonNumber));
-      if(saved&&saved.completed){
-        parts.check=true;
-        localStorage.setItem('lesson'+lessonNumber+'Parts',JSON.stringify(parts));
-        localStorage.setItem('lesson'+lessonNumber+'Complete','yes');
-        if(saved.score!==null&&saved.score!==undefined)localStorage.setItem('lesson'+lessonNumber+'Score',String(saved.score));
-        update();
-        message('✓ Lesson completion loaded from your Kandd Learning account.',true);
-      } else {message('Signed in — your next passing quiz will be saved to your account.',true);}
-    }catch(err){console.error('Cloud load error',err);message('Unable to check cloud progress. Please refresh and try again.',false);}
-  }
-  grade=async function(){
-    if(cloudBusy)return;
-    cloudBusy=true;
-    try{
-      if(originalGrade()===false)return;
-      const score=Number(localStorage.getItem('lesson'+lessonNumber+'Score'));
-      if(!Number.isFinite(score))return;
-      message('Saving your quiz result to Kandd Learning…',true);
-      const user=await kanddUser();
-      if(!user){message('Quiz scored on this device only. Sign in to save across devices.',false);return;}
-      const existing=(await kanddLoadProgress()).find(r=>r.item_type==='lesson'&&String(r.item_key)===String(lessonNumber));
-      const completed=score>=4||Boolean(existing&&existing.completed);
-      const bestScore=existing&&existing.score!==null?Math.max(score,Number(existing.score)):score;
-      const ok=await kanddSaveProgress('lesson',String(lessonNumber),completed,bestScore,{source:'lesson-quiz'});
-      message(ok?'✓ Saved to your Kandd Learning account. ':'Cloud save failed. Your result is on this device only. Please check your connection and try again.',ok);
-    }catch(err){console.error('Cloud save error',err);message('Cloud save failed. Please try submitting the quiz again.',false);}
-    finally{cloudBusy=false;}
-  };
-  loadCloud();
-})();
-</script><script>document.querySelectorAll('.kandd-vocab-word').forEach(button=>{button.addEventListener('click',()=>{if(typeof window.kanddOpenPronunciation==='function')window.kanddOpenPronunciation(button.dataset.word,button.dataset.translation);});});</script><script src="../pronunciation-helper.js"></script><script>
+ 
+ setBusy(true);result.className='result';result.textContent=`${s}/5 — Checking cloud save…`;
+ try{if(!handler){applyProgress(s>=4?{completed:true}:null);result.textContent=`${s}/5 — Preview only. Sign in to save progress.`;return}
+ const saved=await handler.save(6,s);if(token!==generation)return;applyProgress(saved.progress);retryButton.hidden=saved.synced;result.className='result '+(saved.synced&&saved.progress?.completed?'success':'retry');result.textContent=saved.synced?`${s}/5 this attempt — Best score: ${saved.progress.score}/5. ${saved.progress.completed?'Lesson complete!':'Review and try again.'} Saved to your account.`:`${s}/5 — Cloud save not confirmed. Retry synchronization.`;
+ }catch(e){if(token===generation){result.className='result retry';result.textContent='Unable to confirm save. Please retry or reload.';retryButton.hidden=false}}finally{if(token===generation)setBusy(false)}}
+retryButton.onclick=async()=>{if(!handler||busy)return;const token=generation;setBusy(true);try{const saved=await handler.retry(6);if(token!==generation)return;applyProgress(saved.progress);retryButton.hidden=saved.synced;result.textContent=saved.synced?'Progress synchronized.':'Cloud save not confirmed. Try again.'}catch(e){if(token===generation)result.textContent='Unable to synchronize. Try again.'}finally{if(token===generation)setBusy(false)}};
+async function restoreCloudProgress(){const token=generation;notice.textContent='Loading your learning progress…';setBusy(true);let a=null,b=null;try{const user=await kanddUser();if(token!==generation)return;if(!user){ready=true;notice.textContent='Preview mode — sign in to save progress.';return}a=await window.kanddProgressStore.open();b=await window.kanddLessonProgress.open();if(token!==generation||a.owner!==user.id||b.owner!==user.id){a.close();b.close();return}store=a;handler=b;parts=JSON.parse(store.get('lesson6Parts')||'{}');update();ready=true;const loaded=await handler.load(6);if(token!==generation)return;applyProgress(loaded.progress);retryButton.hidden=!loaded.pending;notice.textContent=loaded.pending?'Unsynced progress found. Use Retry cloud save in Quick Check.':loaded.progress?`Account progress loaded — best score: ${loaded.progress.score}/5.`:'No saved quiz progress yet.';
+ }catch(e){if(token===generation){notice.textContent='Unable to load account progress. Reload to try again.';if(!handler){a?.close();b?.close();ready=false}}}finally{if(token===generation)setBusy(false)}}
+let authOwner; kanddDb.auth.onAuthStateChange((event,session)=>{const next=session?.user?.id||null;if(authOwner===undefined){authOwner=next;return}if(next!==authOwner){authOwner=next;reset();notice.textContent='Account changed. Reloading lesson…';setTimeout(()=>location.reload(),0)}});
+window.addEventListener('pagehide',reset);window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+window.addEventListener('online',()=>{if(!retryButton.hidden&&!busy)retryButton.click()});
+restoreCloudProgress();update();</script><script>document.querySelectorAll('.kandd-vocab-word').forEach(button=>{button.addEventListener('click',()=>{speakText(button.dataset.word, button, 'normal');});});</script><script src="../pronunciation-helper.js"></script><script>
 (function(){
 'use strict';
 const root=document.getElementById('kandd-speaking-practice');
@@ -245,7 +209,7 @@ document.getElementById("kandd-check-p").addEventListener("click",()=>checkMatch
 (function(){
  const items=[{name:'Apples',es:'Manzanas',price:1.25,unit:'each / cada una'},{name:'Bread',es:'Pan',price:3.50,unit:'each / cada uno'},{name:'Milk',es:'Leche',price:4.00,unit:'each / cada una'},{name:'Eggs',es:'Huevos',price:3.25,unit:'carton / cartón'}];
  const key='lesson6BasketQuantities';
- let saved;try{saved=JSON.parse(localStorage.getItem(key)||'null')}catch(e){saved=null}
+ let saved=null;
  const qty=Array.isArray(saved)&&saved.length===items.length?saved.map(v=>Math.min(10,Math.max(0,Number(v)||0))):[0,0,0,0];
  const grid=document.getElementById('k6-basket-items'),total=document.getElementById('k6-total'),order=document.getElementById('k6-order');
  if(!grid||!total||!order)return;
@@ -261,7 +225,7 @@ document.getElementById("kandd-check-p").addEventListener("click",()=>checkMatch
    spoken="I'd like "+names.join(', ')+", please. My total is "+amount.toFixed(2)+" dollars. Can I have a receipt, please?";
    order.textContent=spoken+'\n¿Me puede dar un recibo, por favor?';
   }
-  try{localStorage.setItem(key,JSON.stringify(qty))}catch(e){}
+  
  }
  items.forEach((item,i)=>{
   const row=document.createElement('div');row.className='k6-item';
