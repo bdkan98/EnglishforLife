@@ -12,9 +12,9 @@
 <section class="course-unit final-unit">
   <div class="course-unit-header"><div><span class="unitlabel">UNIT 3 · WORK & COMMUNITY</span><h2>Lessons 9–12</h2><p>Appointments, work, coworker conversations, and a complete conversation challenge.</p></div></div>
   <div class="cards"><a class="card available" href="lessons/lesson9.html"><span class="status" id="s9">AVAILABLE</span><h3>9. Appointments</h3><p>Citas</p><p class="mini" id="score9">Quiz: not taken</p></a><a class="card available" href="lessons/lesson10.html"><span class="status" id="s10">AVAILABLE</span><h3>10. My Job</h3><p>Mi trabajo</p><p class="mini" id="score10">Quiz: not taken</p></a><a class="card available" href="lessons/lesson11.html"><span class="status" id="s11">AVAILABLE</span><h3>11. Talking to Coworkers</h3><p>Hablar con compañeros</p><p class="mini" id="score11">Quiz: not taken</p></a><a class="card available" href="lessons/lesson12.html"><span class="status" id="s12">AVAILABLE</span><h3>12. Conversation Challenge</h3><p>Reto de conversación</p><p class="mini" id="score12">Quiz: not taken</p></a></div>
-  <div class="checkpoint-row"><a class="card review-card" href="final-assessment.html"><span class="status" id="finalstatus">FINAL ASSESSMENT</span><h3>🎓 Level 1 Final Conversation Assessment</h3><p>Use skills from the entire Level 1 course in practical conversations.</p><p class="mini">Complete the assessment to earn your printable Level 1 certificate.</p></a><a class="card available" href="certificate.html"><span class="status">CERTIFICATE</span><h3>📜 Level 1 Completion Certificate</h3><p>Available after the final assessment is completed.</p></a></div>
+  <div class="checkpoint-row"><a class="card review-card" href="final-assessment.html"><span class="status" id="finalstatus">FINAL ASSESSMENT</span><h3>🎓 Level 1 Final Conversation Assessment</h3><p>Use skills from the entire Level 1 course in practical conversations.</p><p class="mini" id="finaldetail">Complete the assessment to earn your printable Level 1 certificate.</p></a><a class="card available" href="certificate.html"><span class="status">CERTIFICATE</span><h3>📜 Level 1 Completion Certificate</h3><p>Available after the final assessment is completed.</p></a></div>
 </section>
-</main><footer>Kandd Learning · Level 1</footer><script src="supabase-client.js?v=1.1-b3d6a"></script><script>
+</main><footer>Kandd Learning · Level 1</footer><script src="supabase-client.js?v=1.1-b3e3a"></script><script>
 (async function loadLevel1() {
   const notice=document.createElement('p');notice.id='cloudNotice';notice.setAttribute('role','status');notice.textContent='Loading your saved learning progress…';
   document.querySelector('.hero').appendChild(notice);
@@ -48,8 +48,19 @@
       detail.textContent=!record?.completed?incomplete:valid?`Initial score: ${first.score}/${max} (${Math.round(first.score/max*1000)/10}%) · Speaking: ${first.speaking}/5`:'Initial score: not recorded';
     }
     const fin=document.getElementById('finalstatus');
-    const final=(rows||[]).some(r=>r.item_type==='assessment'&&r.item_key==='final-assessment'&&r.completed);
-    fin.textContent=final?'✓ LEVEL 1 COMPLETE':'FINAL ASSESSMENT';fin.classList.toggle('done',final);
+    const detail=document.getElementById('finaldetail');
+    const final=(rows||[]).find(r=>r.item_type==='assessment'&&r.item_key==='final-assessment');
+    fin.textContent=final?.completed?'✓ FINAL ASSESSMENT COMPLETE':'FINAL ASSESSMENT';
+    fin.classList.toggle('done',!!final?.completed);
+    const validScore=n=>Number.isInteger(n)&&n>=0&&n<=20;
+    const formatScore=n=>`${n}/20 (${n*5}%)`;
+    const first=final?.metadata?.firstPass;
+    const validFirst=first&&validScore(first.score)&&first.score>=14&&Array.isArray(first.rubric)&&first.rubric.length===5&&first.rubric.every(n=>Number.isInteger(n)&&n>=1&&n<=4)&&first.rubric.reduce((a,b)=>a+b,0)===first.score&&Number.isInteger(first.selfChecks)&&first.selfChecks>=4&&first.selfChecks<=5;
+    if(final?.completed){
+      detail.textContent='Initial score: '+(validFirst?formatScore(first.score):'Not recorded')+' · Highest score: '+(validScore(final.score)?formatScore(final.score):'Not recorded');
+    }else if(validScore(final?.score)){
+      detail.textContent='Highest score: '+formatScore(final.score)+' · Assessment not yet complete';
+    }
     notice.textContent='✓ Progress synced with your Kandd Learning account';
   } catch(err) {
     console.error('Unable to load Level 1 cloud progress:',err);
