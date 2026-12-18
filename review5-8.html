@@ -26,33 +26,26 @@
 <article><h2>4 · Conversation Challenge</h2><div class="rolecard"><b>Situation:</b> You need to go to a store after work. Ask your partner what time the store closes, how to get there, and where it is. Then pretend to buy one item and ask the price.</div>
 <p class="mini">Teacher/partner: answer naturally and ask one follow-up question.</p></article>
 
-<article><h2>Finish Checkpoint 2</h2><button class="btn" onclick="finishReview()">Check My Progress</button><div id="final" class="result"></div></article>
+<article><h2>Finish Checkpoint 2</h2><button class="btn" id="submitReview" disabled onclick="finishReview()">Check My Progress</button><div id="final" class="result" aria-live="polite"></div><p id="savedReview" aria-live="polite"></p><p id="syncReview" aria-live="polite"></p><button id="retryReview" class="btn" hidden>Retry synchronization</button></article>
 </main><footer>Kandd Learning · Practical Learning. Real Conversations.</footer>
-<script src="common.js"></script><script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-client.js"></script><script src="common.js"></script><script>let handler=null, best=null, busy=false, active=true, pending=false;
+const submit=document.getElementById('submitReview'), result=document.getElementById('final'), saved=document.getElementById('savedReview'), notice=document.getElementById('syncReview'), retry=document.getElementById('retryReview');
+function render(p){if(p)best={score:Math.max(best?.score??-1,p.score??-1),completed:Boolean(best?.completed||p.completed)};saved.textContent=best?`Saved knowledge score: ${best.score<0?'Not recorded':best.score+'/7'} · ${best.completed?'Checkpoint complete':'Checkpoint incomplete'}`:'No saved checkpoint progress.';if(best?.completed)document.getElementById('reviewbar').style.width='100%';}
+function setBusy(v){busy=v;submit.disabled=v||!active||!handler;retry.disabled=v||!active;}
+function status(text,needsRetry=false){notice.textContent=text;pending=needsRetry;retry.hidden=!needsRetry;}
+async function init(){setBusy(true);status('Loading checkpoint progress…');try{handler=await window.kanddCheckpointProgress.open();if(!active){handler.close();return;}const r=await handler.load(2);if(!active)return;render(r.progress);status(r.pending?'Progress pending synchronization.':'Progress loaded.',r.pending);}catch(e){if(active)status('Unable to load checkpoint progress. Sign in and refresh while connected.');if(handler){handler.close();handler=null;}}finally{setBusy(false);}}
 let practicalScore=0;
 function val(name){let x=document.querySelector(`input[name="${name}"]:checked`);return x?x.value:''}
 function checkPractical(){
  const ans=['How much is this?','Where is the pharmacy?','Go to the right at the traffic light.','I take the bus.'];
  practicalScore=ans.reduce((s,a,i)=>s+(document.getElementById('p'+i).value===a),0);
- practicalFeedback.textContent=practicalScore===4?'✓ Excellent — 4/4 correct.':practicalScore+'/4 correct. Review the ones you missed.';
- practicalFeedback.className='feedback '+(practicalScore===4?'success':'retry');
+ document.getElementById('practicalFeedback').textContent=practicalScore===4?'✓ Excellent — 4/4 correct.':practicalScore+'/4 correct. Review the ones you missed.';
+ document.getElementById('practicalFeedback').className='feedback '+(practicalScore===4?'success':'retry');
 }
-function finishReview(){
- checkPractical();
- let listening=(val('a1')==='9:00')+(val('a2')==='bus')+(val('a3')==='market');
- let speaking=[...document.querySelectorAll('.sp')].filter(x=>x.checked).length;
- let knowledge=listening+practicalScore;
- let ready=knowledge>=6 && speaking>=4;
- reviewbar.style.width=Math.round(((knowledge/7)*.65+(speaking/5)*.35)*100)+'%';
- if(ready){
-   localStorage.setItem('review58Complete','yes');
-   localStorage.setItem('review58Knowledge',knowledge+'/7');
-   final.className='result success';
-   final.innerHTML=`🎉 Checkpoint complete! Knowledge: ${knowledge}/7 · Speaking: ${speaking}/5. You are ready for Lessons 9–12. <a href="level1.html"><u>Return to dashboard</u></a>`;
- } else {
-   final.className='result retry';
-   final.textContent=`Knowledge: ${knowledge}/7 · Speaking: ${speaking}/5. Aim for at least 6/7 knowledge and 4/5 speaking tasks, then try again.`;
- }
-}
-if(localStorage.getItem('review58Complete')==='yes')reviewbar.style.width='100%';
-</script></body></html>
+async function finishReview(){if(busy||!active||!handler)return;checkPractical();const listening=Number(val('a1')==='9:00')+Number(val('a2')==='bus')+Number(val('a3')==='market');const spoken=[...document.querySelectorAll('.sp')].filter(x=>x.checked).length;const score=listening+practicalScore;const passed=score>=6&&spoken>=4;document.getElementById('reviewbar').style.width=Math.round(((score/7)*.65+(spoken/5)*.35)*100)+'%';result.className='result '+(passed?'success':'retry');result.textContent=`Knowledge: ${score}/7 · Speaking: ${spoken}/5. `+(passed?'🎉 Checkpoint passed! You are ready for Lessons 9–12.':'Aim for at least 6/7 knowledge and 4/5 speaking tasks, then try again.');setBusy(true);try{const r=await handler.save(2,score,spoken);if(!active)return;render(r.progress);status(r.synced?'Progress saved to your account.':'Progress pending synchronization. Retry when connected.',!r.synced);}catch(e){if(active)status('Progress could not be saved. Reconnect and submit again.');}finally{setBusy(false);}}
+retry.onclick=async()=>{if(busy||!active||!handler)return;setBusy(true);try{const r=await handler.retry(2);if(!active)return;render(r.progress);status(r.synced?'Progress saved to your account.':'Progress pending synchronization.',!r.synced);}catch(e){if(active)status('Synchronization failed. Please retry.',true);}finally{setBusy(false);}};
+window.addEventListener('online',()=>{if(pending&&!busy)retry.click();});
+function closeReview(){active=false;handler?.close();handler=null;best=null;submit.disabled=true;retry.hidden=true;saved.textContent='';notice.textContent='';result.textContent='';document.querySelectorAll('input[type=radio],input[type=checkbox]').forEach(x=>x.checked=false);document.querySelectorAll('select').forEach(x=>x.selectedIndex=0);document.getElementById('practicalFeedback').textContent='';document.getElementById('reviewbar').style.width='0%';}
+window.addEventListener('pagehide',closeReview);window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
+kanddDb.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||(handler&&session?.user.id!==handler.owner))closeReview();});
+init();</script></body></html>
