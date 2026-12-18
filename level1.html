@@ -2,19 +2,19 @@
 <section class="course-unit">
   <div class="course-unit-header"><div><span class="unitlabel">UNIT 1 · GETTING STARTED</span><h2>Lessons 1–4</h2><p>Introduce yourself, talk about family, use numbers, and describe your day.</p></div></div>
   <div class="cards"><a class="card available" href="lessons/lesson1.html"><span class="status" id="s1">AVAILABLE</span><h3>1. Introducing Yourself</h3><p>Presentarte</p><p class="mini" id="score1">Quiz: not taken</p></a><a class="card available" href="lessons/lesson2.html"><span class="status" id="s2">AVAILABLE</span><h3>2. My Family</h3><p>Mi familia</p><p class="mini" id="score2">Quiz: not taken</p></a><a class="card available" href="lessons/lesson3.html"><span class="status" id="s3">AVAILABLE</span><h3>3. Numbers, Age & Phone Numbers</h3><p>Números, edad y teléfonos</p><p class="mini" id="score3">Quiz: not taken</p></a><a class="card available" href="lessons/lesson4.html"><span class="status" id="s4">AVAILABLE</span><h3>4. My Day</h3><p>Mi día</p><p class="mini" id="score4">Quiz: not taken</p></a></div>
-  <div class="checkpoint-row"><a class="card review-card" href="review1-4.html"><span class="status">CHECKPOINT 1</span><h3>⭐ Review · Lessons 1–4</h3><p>Listening, vocabulary, speaking, and confidence check.</p><p class="mini" id="reviewstatus">Ready when you are</p></a></div>
+  <div class="checkpoint-row"><a class="card review-card" href="review1-4.html"><span class="status" id="review14status">CHECKPOINT 1</span><h3>⭐ Review · Lessons 1–4</h3><p>Listening, vocabulary, speaking, and confidence check.</p><p class="mini" id="reviewstatus">Ready when you are</p></a></div>
 </section>
 <section class="course-unit">
   <div class="course-unit-header"><div><span class="unitlabel">UNIT 2 · EVERYDAY LIFE</span><h2>Lessons 5–8</h2><p>Use English for schedules, shopping, directions, and transportation.</p></div></div>
   <div class="cards"><a class="card available" href="lessons/lesson5.html"><span class="status" id="s5">AVAILABLE</span><h3>5. Time & Schedules</h3><p>La hora y los horarios</p><p class="mini" id="score5">Quiz: not taken</p></a><a class="card available" href="lessons/lesson6.html"><span class="status" id="s6">AVAILABLE</span><h3>6. Food & Shopping</h3><p>Comida y compras</p><p class="mini" id="score6">Quiz: not taken</p></a><a class="card available" href="lessons/lesson7.html"><span class="status" id="s7">AVAILABLE</span><h3>7. Directions & Places</h3><p>Direcciones y lugares</p><p class="mini" id="score7">Quiz: not taken</p></a><a class="card available" href="lessons/lesson8.html"><span class="status" id="s8">AVAILABLE</span><h3>8. Transportation</h3><p>Transporte</p><p class="mini" id="score8">Quiz: not taken</p></a></div>
-  <div class="checkpoint-row"><a class="card review-card" href="review5-8.html"><span class="status" id="review58status">CHECKPOINT 2</span><h3>⭐ Review · Lessons 5–8</h3><p>Listening, practical English, and an integrated speaking challenge.</p><p class="mini">Complete before Lessons 9–12.</p></a></div>
+  <div class="checkpoint-row"><a class="card review-card" href="review5-8.html"><span class="status" id="review58status">CHECKPOINT 2</span><h3>⭐ Review · Lessons 5–8</h3><p>Listening, practical English, and an integrated speaking challenge.</p><p class="mini" id="review58detail">Complete before Lessons 9–12.</p></a></div>
 </section>
 <section class="course-unit final-unit">
   <div class="course-unit-header"><div><span class="unitlabel">UNIT 3 · WORK & COMMUNITY</span><h2>Lessons 9–12</h2><p>Appointments, work, coworker conversations, and a complete conversation challenge.</p></div></div>
   <div class="cards"><a class="card available" href="lessons/lesson9.html"><span class="status" id="s9">AVAILABLE</span><h3>9. Appointments</h3><p>Citas</p><p class="mini" id="score9">Quiz: not taken</p></a><a class="card available" href="lessons/lesson10.html"><span class="status" id="s10">AVAILABLE</span><h3>10. My Job</h3><p>Mi trabajo</p><p class="mini" id="score10">Quiz: not taken</p></a><a class="card available" href="lessons/lesson11.html"><span class="status" id="s11">AVAILABLE</span><h3>11. Talking to Coworkers</h3><p>Hablar con compañeros</p><p class="mini" id="score11">Quiz: not taken</p></a><a class="card available" href="lessons/lesson12.html"><span class="status" id="s12">AVAILABLE</span><h3>12. Conversation Challenge</h3><p>Reto de conversación</p><p class="mini" id="score12">Quiz: not taken</p></a></div>
   <div class="checkpoint-row"><a class="card review-card" href="final-assessment.html"><span class="status" id="finalstatus">FINAL ASSESSMENT</span><h3>🎓 Level 1 Final Conversation Assessment</h3><p>Use skills from the entire Level 1 course in practical conversations.</p><p class="mini">Complete the assessment to earn your printable Level 1 certificate.</p></a><a class="card available" href="certificate.html"><span class="status">CERTIFICATE</span><h3>📜 Level 1 Completion Certificate</h3><p>Available after the final assessment is completed.</p></a></div>
 </section>
-</main><footer>Kandd Learning · Level 1</footer><script src="supabase-client.js"></script><script>
+</main><footer>Kandd Learning · Level 1</footer><script src="supabase-client.js?v=1.1-b3d6a"></script><script>
 (async function loadLevel1() {
   const notice=document.createElement('p');notice.id='cloudNotice';notice.setAttribute('role','status');notice.textContent='Loading your saved learning progress…';
   document.querySelector('.hero').appendChild(notice);
@@ -38,11 +38,15 @@
     document.getElementById('completeCount').textContent=completed;
     document.getElementById('progressPct').textContent=pct+'%';
     document.getElementById('avgScore').textContent=scored?Math.round(total/scored*20)+'%':'—';
-    const checkpoint1=(rows||[]).some(r=>r.item_type==='checkpoint'&&r.item_key==='checkpoint-1'&&r.completed);
-    document.getElementById('reviewstatus').textContent=checkpoint1?'✓ Checkpoint complete':'Ready when you are';
-    const cp2=document.getElementById('review58status');
-    const checkpoint2=(rows||[]).some(r=>r.item_type==='checkpoint'&&r.item_key==='checkpoint-2'&&r.completed);
-    cp2.textContent=checkpoint2?'✓ CHECKPOINT COMPLETE':'CHECKPOINT 2';cp2.classList.toggle('done',checkpoint2);
+    for(const [n,badgeId,detailId,max,min,incomplete] of [[1,'review14status','reviewstatus',3,3,'Ready when you are'],[2,'review58status','review58detail',7,6,'Complete before Lessons 9–12.']]){
+      const record=(rows||[]).find(r=>r.item_type==='checkpoint'&&r.item_key==='checkpoint-'+n);
+      const badge=document.getElementById(badgeId),detail=document.getElementById(detailId);
+      badge.textContent=record?.completed?'✓ CHECKPOINT '+n+' COMPLETE':'CHECKPOINT '+n;
+      badge.classList.toggle('done',!!record?.completed);
+      const first=record?.metadata?.firstPass;
+      const valid=first&&Number.isInteger(first.score)&&first.score>=min&&first.score<=max&&Number.isInteger(first.speaking)&&first.speaking>=4&&first.speaking<=5;
+      detail.textContent=!record?.completed?incomplete:valid?`Initial score: ${first.score}/${max} (${Math.round(first.score/max*1000)/10}%) · Speaking: ${first.speaking}/5`:'Initial score: not recorded';
+    }
     const fin=document.getElementById('finalstatus');
     const final=(rows||[]).some(r=>r.item_type==='assessment'&&r.item_key==='final-assessment'&&r.completed);
     fin.textContent=final?'✓ LEVEL 1 COMPLETE':'FINAL ASSESSMENT';fin.classList.toggle('done',final);

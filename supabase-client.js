@@ -90,27 +90,27 @@ window.kanddCheckpointProgress = (() => {
  const pendingPrefix='kandd-checkpoint-pending-v1:';
  const validateLesson=n=>{if(n!==1&&n!==2)throw new Error('Invalid checkpoint');return 'checkpoint-'+n};
  const validateScore=(s,n)=>{if(!Number.isInteger(s)||s<0||s>(n==='checkpoint-1'?3:7))throw new Error('Invalid checkpoint score');return s};
- const merge=(a,b)=>({score:Math.max(a?.score??-1,b?.score??-1),completed:Boolean(a?.completed||b?.completed)});
+ const merge=(a,b)=>({score:Math.max(a?.score??-1,b?.score??-1),completed:Boolean(a?.completed||b?.completed),firstPass:a?.completed?(a.firstPass??a.metadata?.firstPass??null):(b?.firstPass??b?.metadata?.firstPass??null)});
  async function open(){
   const store=await window.kanddProgressStore.open();
   const owner=store.owner;
   let closed=false, queue=Promise.resolve();
   const assertOwner=async()=>{if(closed)throw new Error('Progress session closed');store.get('lesson1Score');const u=await kanddUser();if(u?.id!==owner)throw new Error('Account changed');store.get('lesson1Score')};
   const key=n=>pendingPrefix+owner+':'+n;
-  const readPending=n=>{const raw=localStorage.getItem(key(n));if(!raw)return null;const s=JSON.parse(raw);validateScore(s.score,n);return {score:s.score,completed:s.completed===true}};
-  const query=n=>kanddDb.from('progress').select('score,completed,updated_at').eq('user_id',owner).eq('item_type','checkpoint').eq('item_key',n);
+  const readPending=n=>{const raw=localStorage.getItem(key(n));if(!raw)return null;const s=JSON.parse(raw);validateScore(s.score,n);return {score:s.score,completed:s.completed===true,firstPass:s.firstPass??null}};
+  const query=n=>kanddDb.from('progress').select('score,completed,updated_at,metadata').eq('user_id',owner).eq('item_type','checkpoint').eq('item_key',n);
   async function readCloud(n){await assertOwner();const {data,error}=await query(n).maybeSingle();if(error)throw error;await assertOwner();return data}
   async function flush(n){
    await assertOwner();const pending=readPending(n);if(!pending)return {synced:true,progress:await readCloud(n)};
    for(let attempt=0;attempt<5;attempt++){
     const old=await readCloud(n), next=merge(old,pending);
     if(old&&old.score===next.score&&old.completed===next.completed){await assertOwner();if(JSON.stringify(readPending(n))===JSON.stringify(pending))localStorage.removeItem(key(n));return {synced:true,progress:next}}
-    const row={user_id:owner,item_type:'checkpoint',item_key:n,score:next.score,completed:next.completed,metadata:{source:'checkpoint-review'},updated_at:new Date().toISOString()};
+    const row={user_id:owner,item_type:'checkpoint',item_key:n,score:next.score,completed:next.completed,metadata:{...(old?.metadata||{}),source:'checkpoint-review',...(next.firstPass?{firstPass:next.firstPass}:{})},updated_at:new Date().toISOString()};
     await assertOwner();
     let response;
     if(old){
      // Compare both score and completion, not just timestamp, to avoid lost updates.
-     let q=kanddDb.from('progress').update({score:row.score,completed:row.completed,updated_at:row.updated_at}).eq('user_id',owner).eq('item_type','checkpoint').eq('item_key',n).eq('completed',old.completed);
+     let q=kanddDb.from('progress').update({score:row.score,completed:row.completed,metadata:row.metadata,updated_at:row.updated_at}).eq('user_id',owner).eq('item_type','checkpoint').eq('item_key',n).eq('completed',old.completed).eq('updated_at',old.updated_at);
      q=old.score===null?q.is('score',null):q.eq('score',old.score);
      response=await q.select('score,completed');
     }else response=await kanddDb.from('progress').insert(row).select('score,completed');
@@ -123,7 +123,7 @@ window.kanddCheckpointProgress = (() => {
   function serialize(fn){const result=queue.then(fn);queue=result.catch(()=>{});return result}
   return Object.freeze({owner,
    load(n){return serialize(async()=>{n=validateLesson(n);const cloud=await readCloud(n),pending=readPending(n);return {progress:cloud||pending?merge(cloud,pending):null,pending:Boolean(pending)}})},
-   save(n,score,speaking){return serialize(async()=>{n=validateLesson(n);validateScore(score,n);if(!Number.isInteger(speaking)||speaking<0||speaking>5)throw new Error('Invalid speaking count');if(closed)throw new Error('Progress session closed');store.get('lesson1Score');const {data:{session}}=await kanddDb.auth.getSession();if(session?.user.id!==owner)throw new Error('Account changed');store.get('lesson1Score');const pending=merge(readPending(n),{score,completed:score>=(n==='checkpoint-1'?3:6)&&speaking>=4});localStorage.setItem(key(n),JSON.stringify(pending));try{return await flush(n)}catch(error){return {synced:false,progress:pending,error:error.message||String(error)}}})},
+   save(n,score,speaking){return serialize(async()=>{n=validateLesson(n);validateScore(score,n);if(!Number.isInteger(speaking)||speaking<0||speaking>5)throw new Error('Invalid speaking count');if(closed)throw new Error('Progress session closed');store.get('lesson1Score');const {data:{session}}=await kanddDb.auth.getSession();if(session?.user.id!==owner)throw new Error('Account changed');store.get('lesson1Score');const passed=score>=(n==='checkpoint-1'?3:6)&&speaking>=4;const pending=merge(readPending(n),{score,completed:passed,firstPass:passed?{score,speaking}:null});localStorage.setItem(key(n),JSON.stringify(pending));try{return await flush(n)}catch(error){return {synced:false,progress:pending,error:error.message||String(error)}}})},
    retry(n){return serialize(async()=>{n=validateLesson(n);try{return await flush(n)}catch(error){return {synced:false,error:error.message||String(error)}}})},
    close(){closed=true;store.close()}
   });
