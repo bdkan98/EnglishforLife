@@ -130,3 +130,58 @@ window.kanddCheckpointProgress = (() => {
  }
  return Object.freeze({open});
 })();
+
+// B3E.2: account-scoped assessment API; no legacy imports or page changes.
+window.kanddAssessmentProgress = (() => {
+ const item='final-assessment', prefix='kandd-assessment-pending-v1:';
+ function grade(rubric,selfChecks){
+  if(!Array.isArray(rubric)||rubric.length!==5||rubric.some(v=>!Number.isInteger(v)||v<0||v>4)||!Number.isInteger(selfChecks)||selfChecks<0||selfChecks>5)throw new Error('Invalid assessment ratings');
+  const score=rubric.reduce((a,b)=>a+b,0), completed=score>=14&&rubric.every(v=>v>0)&&selfChecks>=4;
+  return {score,completed,firstPass:completed?{score,rubric:[...rubric],selfChecks,date:new Date().toISOString()}:null};
+ }
+ function merge(a,b){
+  if(!a&&!b)return null;
+  const first=a?.completed?(a.firstPass??a.metadata?.firstPass??null):(b?.firstPass??b?.metadata?.firstPass??null);
+  const scores=[a?.score,b?.score].filter(v=>typeof v==='number'&&Number.isFinite(v));
+  return {score:scores.length?Math.max(...scores):null,completed:Boolean(a?.completed||b?.completed),firstPass:first};
+ }
+ async function open(){
+  const store=await window.kanddProgressStore.open(),owner=store.owner,key=prefix+owner;
+  let closed=false,queue=Promise.resolve();
+  function active(){if(closed)throw new Error('Progress session closed');store.get('finalAssessmentScore')}
+  async function assertOwner(online){active();const u=online?await kanddUser():(await kanddDb.auth.getSession()).data.session?.user;if(u?.id!==owner)throw new Error('Account changed');active()}
+  function pending(){active();const raw=localStorage.getItem(key);return raw?JSON.parse(raw):null}
+  const query=()=>kanddDb.from('progress').select('score,completed,metadata,updated_at').eq('user_id',owner).eq('item_type','assessment').eq('item_key',item);
+  async function readCloud(){await assertOwner(true);const {data,error}=await query().maybeSingle();if(error)throw error;await assertOwner(true);return data}
+  async function flush(){
+   await assertOwner(true);const raw=localStorage.getItem(key),p=pending();
+   if(!p)return {synced:true,progress:merge(await readCloud(),null),pending:false};
+   for(let i=0;i<5;i++){
+    const old=await readCloud(),next=merge(old,p);
+    const metadata={...(old?.metadata||{}),source:'final-conversation-assessment'};
+    if(next.firstPass)metadata.firstPass=next.firstPass;
+    const same=old&&old.score===next.score&&old.completed===next.completed&&JSON.stringify(old.metadata?.firstPass??null)===JSON.stringify(next.firstPass);
+    if(!same){
+     await assertOwner(true);
+     const row={score:next.score,completed:next.completed,metadata,updated_at:new Date().toISOString()};
+     let response;
+     if(old){let q=kanddDb.from('progress').update(row).eq('user_id',owner).eq('item_type','assessment').eq('item_key',item).eq('completed',old.completed).eq('updated_at',old.updated_at);q=old.score===null?q.is('score',null):q.eq('score',old.score);response=await q.select('score,completed');}
+     else response=await kanddDb.from('progress').insert({...row,user_id:owner,item_type:'assessment',item_key:item}).select('score,completed');
+     if(response.error){if(!old&&response.error.code==='23505')continue;throw response.error}
+     if(!response.data?.length)continue;
+    }
+    await assertOwner(true);if(localStorage.getItem(key)===raw)localStorage.removeItem(key);
+    const remaining=pending();return {synced:!remaining,progress:merge(next,remaining),pending:Boolean(remaining)};
+   }
+   throw new Error('Concurrent progress changes; retry synchronization');
+  }
+  function serial(fn){const result=queue.then(fn);queue=result.catch(()=>{});return result}
+  return Object.freeze({owner,
+   load(){return serial(async()=>{const cloud=await readCloud(),p=pending();return {progress:merge(cloud,p),pending:Boolean(p)}})},
+   save(rubric,selfChecks){const attempt=grade(rubric,selfChecks);return serial(async()=>{await assertOwner(false);const p=merge(pending(),attempt);localStorage.setItem(key,JSON.stringify(p));try{return {...await flush(),attempt}}catch(error){return {synced:false,pending:true,progress:p,attempt,error:error.message||String(error)}}})},
+   retry(){return serial(async()=>{try{return await flush()}catch(error){return {synced:false,error:error.message||String(error)}}})},
+   close(){closed=true;store.close()}
+  });
+ }
+ return Object.freeze({open,grade});
+})();
